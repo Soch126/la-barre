@@ -1,10 +1,10 @@
 // Données : tout est gardé dans le navigateur de l'appareil (localStorage).
-import { EXERCISES, slug } from './exercises.js';
+import { EXERCISES, slug } from './exercises.js?v=2';
 
 const KEY = 'la-barre-v1';
 const TYPES = ['wod', 'hyrox', 'autre'];
 const FIELDS = ['r', 'k', 'm', 'c', 's', 'h'];
-const empty = () => ({ sessions: [], custom: [], division: 'Homme Open', lastExport: null });
+const empty = () => ({ sessions: [], custom: [], lastExport: null });
 
 let db = empty();
 try { db = { ...db, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* données illisibles : on repart à vide sans écraser */ }
@@ -35,20 +35,36 @@ export function putSession(s) {
 }
 export function removeSession(id) { db.sessions = db.sessions.filter(s => s.id !== id); return save(); }
 
-export const getDivision = () => db.division;
-export const setDivision = d => { db.division = d; save(); };
-
-/* ---------- brouillon ---------- */
+/* ---------- saisies en cours ----------
+   Une par nouvelle séance (clé = catégorie), plus une par séance modifiée ou refaite. */
+const DK = `${KEY}-brouillon-`, OK = `${KEY}-ouvert`;
+function readDraft(key) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DK + key)); if (!d) return null;
+    const x = d.s ? d : { mode: 'nouveau', s: d };           // ancien format : la séance seule
+    if (!TYPES.includes(x.s.type) || !Array.isArray(x.s.entries)) return null;
+    const s = x.s, any = x.mode !== 'nouveau' || s.entries.length || s.name || s.note || s.time || s.cap || s.rounds || s.extra || s.left || s.feel || s.done === false || (s.format && s.format !== 'fortime');
+    return any ? { ...x, key } : null;
+  } catch { return null; }
+}
 export const draft = {
-  get(type) { try { return JSON.parse(localStorage.getItem(`${KEY}-brouillon-${type}`)); } catch { return null; } },
-  set(type, s) { try { localStorage.setItem(`${KEY}-brouillon-${type}`, JSON.stringify(s)); } catch { /* sans gravité */ } },
-  clear(type) { localStorage.removeItem(`${KEY}-brouillon-${type}`); },
+  get: key => readDraft(key)?.s || null,
+  set(key, s, mode, arg) { try { localStorage.setItem(DK + key, JSON.stringify({ mode, arg, s })); } catch { /* sans gravité */ } },
+  clear(key) { localStorage.removeItem(DK + key); },
+  list: () => Object.keys(localStorage).filter(k => k.startsWith(DK)).map(k => readDraft(k.slice(DK.length))).filter(d => d && (d.mode === 'nouveau' || getSession(d.arg))),
+};
+// Dernière saisie ouverte dans chaque catégorie, pour y revenir en changeant de section
+const readOpen = () => { try { return JSON.parse(localStorage.getItem(OK)) || {}; } catch { return {}; } };
+const writeOpen = o => { try { localStorage.setItem(OK, JSON.stringify(o)); } catch { /* sans gravité */ } };
+export const openPage = {
+  get: t => readOpen()[t], set: (t, h) => writeOpen({ ...readOpen(), [t]: h }),
+  clear: t => { const o = readOpen(); delete o[t]; writeOpen(o); },
 };
 
 /* ---------- sauvegarde ---------- */
 export function exportData() {
   db.lastExport = { at: Date.now(), count: db.sessions.length }; save();
-  return JSON.stringify({ app: 'la-barre', version: 1, sessions: db.sessions, custom: db.custom, division: db.division }, null, 1);
+  return JSON.stringify({ app: 'la-barre', version: 1, sessions: db.sessions, custom: db.custom }, null, 1);
 }
 export const unsavedCount = () => db.sessions.length - (db.lastExport?.count || 0);
 export const lastExport = () => db.lastExport;

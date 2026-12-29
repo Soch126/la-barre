@@ -309,39 +309,8 @@ export const EXERCISES = Object.entries(RAW).flatMap(([fam, txt]) => txt.trim().
   return { id: slug(name), name, fr, fields: f, muscles, fig, gear, fam };
 }));
 
-/* ---------- HYROX ---------- */
-export const STATIONS = ['skierg', 'sled-push', 'sled-pull', 'burpee-broad-jump', 'row', 'farmers-carry', 'sandbag-lunge', 'wall-ball'];
-export const DIVISIONS = {
-  'Homme Open': { push: 152, pull: 103, farm: 24, bag: 20, ball: 6 },
-  'Homme Pro': { push: 202, pull: 153, farm: 32, bag: 30, ball: 9 },
-  'Femme Open': { push: 102, pull: 78, farm: 16, bag: 10, ball: 4 },
-  'Femme Pro': { push: 152, pull: 103, farm: 24, bag: 20, ball: 6 },
+/* ---------- HYROX : les 8 stations et leur distance officielle ---------- */
+export const STATIONS = {
+  'skierg': { m: 1000 }, 'sled-push': { m: 50 }, 'sled-pull': { m: 50 }, 'burpee-broad-jump': { m: 80 },
+  'row': { m: 1000 }, 'farmers-carry': { m: 200 }, 'sandbag-lunge': { m: 100 }, 'wall-ball': { r: 100 },
 };
-export function hyroxEntries(div, stations = 8) {
-  const d = DIVISIONS[div] || DIVISIONS['Homme Open'];
-  const st = [
-    ['skierg', { m: 1000 }], ['sled-push', { m: 50, k: d.push }], ['sled-pull', { m: 50, k: d.pull }], ['burpee-broad-jump', { m: 80 }],
-    ['row', { m: 1000 }], ['farmers-carry', { m: 200, k: d.farm }], ['sandbag-lunge', { m: 100, k: d.bag }], ['wall-ball', { r: 100, k: d.ball }],
-  ];
-  return st.slice(0, stations).flatMap(([ex, set]) => [{ ex: 'run', sets: [{ m: 1000 }] }, { ex, sets: [set] }]);
-}
-
-/* ---------- WOD connus (charges homme) ---------- */
-const e = (ex, ...sets) => ({ ex, sets });
-const scheme = (list, extra = {}) => list.map(r => ({ r, ...extra }));
-export const BENCHMARKS = [
-  { name: 'Fran', format: 'fortime', desc: '21-15-9 thrusters 43 kg et tractions', entries: [e('thruster', ...scheme([21, 15, 9], { k: 43 })), e('pull-up', ...scheme([21, 15, 9]))] },
-  { name: 'Cindy', format: 'amrap', cap: 1200, desc: '20 min : 5 tractions, 10 pompes, 15 squats', entries: [e('pull-up', { r: 5 }), e('push-up', { r: 10 }), e('air-squat', { r: 15 })] },
-  { name: 'Murph', format: 'fortime', desc: '1,6 km, 100 tractions, 200 pompes, 300 squats, 1,6 km', entries: [e('run', { m: 1600 }), e('pull-up', { r: 100 }), e('push-up', { r: 200 }), e('air-squat', { r: 300 }), e('run', { m: 1600 })] },
-  { name: 'Helen', format: 'fortime', rounds: 3, desc: '3 tours : 400 m, 21 swings 24 kg, 12 tractions', entries: [e('run', { m: 400 }), e('american-swing', { r: 21, k: 24 }), e('pull-up', { r: 12 })] },
-  { name: 'Grace', format: 'fortime', desc: '30 épaulés-jetés à 61 kg', entries: [e('clean-and-jerk', { r: 30, k: 61 })] },
-  { name: 'Isabel', format: 'fortime', desc: '30 arrachés à 61 kg', entries: [e('snatch', { r: 30, k: 61 })] },
-  { name: 'Karen', format: 'fortime', desc: '150 wall balls à 9 kg', entries: [e('wall-ball', { r: 150, k: 9 })] },
-  { name: 'Annie', format: 'fortime', desc: '50-40-30-20-10 doubles-unders et sit-ups', entries: [e('double-under', ...scheme([50, 40, 30, 20, 10])), e('sit-up', ...scheme([50, 40, 30, 20, 10]))] },
-  { name: 'Diane', format: 'fortime', desc: '21-15-9 soulevés 102 kg et pompes en équilibre', entries: [e('deadlift', ...scheme([21, 15, 9], { k: 102 })), e('handstand-push-up', ...scheme([21, 15, 9]))] },
-  { name: 'Jackie', format: 'fortime', desc: '1000 m rameur, 50 thrusters 20 kg, 30 tractions', entries: [e('row', { m: 1000 }), e('thruster', { r: 50, k: 20 }), e('pull-up', { r: 30 })] },
-  { name: 'Kelly', format: 'fortime', rounds: 5, desc: '5 tours : 400 m, 30 box jumps, 30 wall balls', entries: [e('run', { m: 400 }), e('box-jump', { r: 30, h: 60 }), e('wall-ball', { r: 30, k: 9 })] },
-  { name: 'Nancy', format: 'fortime', rounds: 5, desc: '5 tours : 400 m, 15 overhead squats 43 kg', entries: [e('run', { m: 400 }), e('overhead-squat', { r: 15, k: 43 })] },
-  { name: 'DT', format: 'fortime', rounds: 5, desc: '5 tours à 70 kg : 12 soulevés, 9 épaulés, 6 jetés', entries: [e('deadlift', { r: 12, k: 70 }), e('hang-power-clean', { r: 9, k: 70 }), e('push-jerk', { r: 6, k: 70 })] },
-  { name: 'Angie', format: 'fortime', desc: '100 tractions, 100 pompes, 100 sit-ups, 100 squats', entries: [e('pull-up', { r: 100 }), e('push-up', { r: 100 }), e('sit-up', { r: 100 }), e('air-squat', { r: 100 })] },
-];

@@ -1,6 +1,6 @@
-import { FAMILIES, GEAR, STATIONS, DIVISIONS, BENCHMARKS, hyroxEntries } from './exercises.js';
-import { still, animate, cueOf, frames } from './figures.js';
-import * as db from './store.js';
+import { FAMILIES, GEAR, STATIONS } from './exercises.js?v=2';
+import { still, animate, cueOf, frames } from './figures.js?v=2';
+import * as db from './store.js?v=2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main'), picker = $('#picker'), confirmBox = $('#confirm'), toastBox = $('#toast');
@@ -16,7 +16,7 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 
 const TYPE = {
   wod: { name: 'WOD', add: 'Nouveau WOD', empty: 'Aucun WOD pour l’instant', emptyText: 'Après ta séance, note le temps imparti, tes exercices et ton résultat.' },
-  hyrox: { name: 'HYROX', add: 'Nouvel HYROX', empty: 'Aucun HYROX pour l’instant', emptyText: 'Note une course complète ou seulement quelques stations travaillées.' },
+  hyrox: { name: 'HYROX', add: 'Nouvel HYROX', empty: 'Aucun HYROX pour l’instant', emptyText: 'Note une course entière ou seulement quelques stations travaillées.' },
   autre: { name: 'Autre entraînement', add: 'Nouvel entraînement', empty: 'Aucune autre séance pour l’instant', emptyText: 'Musculation, course, mobilité : choisis tes exercices dans la bibliothèque et note tes séries.' },
 };
 const FORMATS = {
@@ -27,7 +27,7 @@ const FORMATS = {
 };
 const KINDS = ['Musculation', 'Force', 'Cardio', 'Technique', 'Mobilité', 'Cours collectif'];
 const FEEL = ['Facile', 'Correct', 'Dur', 'Très dur', 'Au maximum'];
-const UNIT = { r: 'reps', k: 'kg', m: 'mètres', c: 'calories', h: 'cm', s: 'temps' };
+const UNIT = { r: 'reps', k: 'kg', m: 'mètres', c: 'cal', h: 'cm', s: 'temps' };
 
 /* ---------- mise en forme ---------- */
 function fmtTime(s) {
@@ -93,6 +93,19 @@ function ask(title, text, yes, cb) {
   $('[data-no]', confirmBox).onclick = () => confirmBox.close();
 }
 
+/* ---------- saisies en cours ---------- */
+const draftHash = d => `#/${d.mode}/${d.mode === 'nouveau' ? d.s.type : d.arg}`;
+function draftBlock(type) {
+  return db.draft.list().filter(d => !type || d.s.type === type).map(d => {
+    const n = d.s.entries.length;
+    return `<div class="resume ${d.s.type}"><div><strong>${esc(nameOf(d.s))}</strong><span>${d.mode === 'modifier' ? 'Modification pas' : 'Pas encore'} enregistrée${n ? ', ' + plural(n, 'exercice') : ''}</span></div><a class="btn primary" href="${draftHash(d)}">Reprendre</a><button class="icon-btn" data-act="drop" data-k="${esc(d.key)}" aria-label="Effacer cette saisie">${cross}</button></div>`;
+  }).join('');
+}
+function markDrafts() {
+  const on = new Set(db.draft.list().map(d => d.s.type));
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('has-draft', on.has(a.dataset.nav)));
+}
+
 /* ---------- accueil ---------- */
 let monthShift = 0;
 function home() {
@@ -105,7 +118,7 @@ function home() {
   const count = t => list.filter(s => s.type === t).length;
   const recs = db.records().slice(0, 5), due = db.unsavedCount();
 
-  main.innerHTML = `
+  main.innerHTML = `${draftBlock()}
   <section class="hero" aria-labelledby="h-mois">
     <div class="hero-head">
       <h1 id="h-mois">${cap1(label)}<span class="hero-count">${list.length ? plural(list.length, 'séance') : 'aucune séance'}</span></h1>
@@ -117,13 +130,13 @@ function home() {
       ${list.length ? '<span class="clip"></span>' : '<p class="bar-empty">La barre est vide. Chaque séance y ajoute un disque.</p>'}
     </div>
     ${list.length ? `<div class="hero-foot">
-      <ul class="legend">${Object.keys(TYPE).map(t => `<li><i class="${t}"></i>${TYPE[t].name} <b>${count(t)}</b></li>`).join('')}<li class="hint">Plus le disque est grand, plus la séance a duré.</li></ul>
+      <ul class="legend">${Object.keys(TYPE).map(t => `<li><i class="${t}"></i>${t === 'autre' ? 'Autre' : TYPE[t].name} <b>${count(t)}</b></li>`).join('')}<li class="hint">Plus le disque est grand, plus la séance a duré.</li></ul>
       <dl class="totals">${time ? `<div><dt>Temps d’effort</dt><dd>${fmtLong(time)}</dd></div>` : ''}${vol ? `<div><dt>Poids soulevé</dt><dd>${fmtMass(vol)}</dd></div>` : ''}${dist ? `<div><dt>Distance</dt><dd>${fmtDist(dist)}</dd></div>` : ''}</dl>
     </div>` : ''}
   </section>
 
   <section class="adds" aria-label="Ajouter une séance">
-    ${Object.keys(TYPE).map(t => `<a class="add ${t}" href="#/nouveau/${t}"><span class="disc" aria-hidden="true"></span><span>${TYPE[t].add}</span></a>`).join('')}
+    ${Object.keys(TYPE).map(t => `<a class="add ${t}" href="#/nouveau/${t}" aria-label="${TYPE[t].add}"><span class="disc" aria-hidden="true"></span><span class="long">${TYPE[t].add}</span><span class="short">+ ${t === 'autre' ? 'Autre' : TYPE[t].name}</span></a>`).join('')}
   </section>
   ${due >= 10 ? `<p class="notice">${plural(due, 'séance')} pas encore dans une sauvegarde. <a href="#/sauvegarde">Faire une sauvegarde</a></p>` : ''}
 
@@ -159,29 +172,22 @@ function category(type) {
   for (const s of list) { const k = s.date.slice(0, 7); groups.has(k) ? groups.get(k).push(s) : groups.set(k, [s]); }
   main.innerHTML = `
   <div class="page-head"><h1>${t.name}</h1><a class="btn primary ${type}" href="#/nouveau/${type}">${t.add}</a></div>
-  ${type === 'hyrox' ? stationsBlock() : ''}
+  ${draftBlock(type)}
   ${list.length > 8 ? `<label class="search"><span class="sr">Chercher une séance</span><input type="search" id="q-sessions" placeholder="Chercher une séance ou un exercice" autocomplete="off"></label>` : ''}
   <div id="groups">${list.length ? [...groups].map(([k, g]) => `<section class="month"><h2>${cap1(dateOf(k + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}<span>${plural(g.length, 'séance')}</span></h2><ul class="sheet">${g.map(sessionRow).join('')}</ul></section>`).join('') : emptyBlock(t.empty, t.emptyText)}</div>
-  ${type === 'wod' ? benchBlock() : ''}`;
+  ${type === 'hyrox' ? stationsBlock() : ''}`;
   $('#q-sessions')?.addEventListener('input', ev => {
     const q = norm(ev.target.value.trim());
     main.querySelectorAll('.month').forEach(m => { let any = false; m.querySelectorAll('li').forEach(li => { const s = db.getSession(li.firstElementChild.hash.split('/').pop()); const ok = !q || norm([nameOf(s), ...exNames(s), s.note].join(' ')).includes(q); li.hidden = !ok; any ||= ok; }); m.hidden = !any; });
   });
 }
 function stationsBlock() {
-  return `<section aria-labelledby="h-st"><h2 id="h-st">Les 8 stations</h2><ol class="stations">${STATIONS.map((id, i) => {
-    const ex = db.getEx(id), h = db.historyOf(id), std = hyroxEntries(db.getDivision())[i * 2 + 1].sets[0];
+  return `<section aria-labelledby="h-st"><h2 id="h-st">Les 8 stations</h2><ol class="stations">${Object.entries(STATIONS).map(([id, std]) => {
+    const ex = db.getEx(id), h = db.historyOf(id);
     const times = h.flatMap(x => x.sets).filter(x => x.s && (std.m ? x.m === std.m : x.r === std.r)).map(x => x.s);
     return `<li><a href="#/exercice/${id}">${thumb(ex, 'big')}<strong>${esc(ex.name)}</strong><span>${times.length ? `Meilleur : <b>${fmtTime(Math.min(...times))}</b>` : h.length ? `Faite ${h.length} fois` : 'Pas encore faite'}</span></a></li>`;
   }).join('')}</ol></section>`;
 }
-function benchBlock() {
-  return `<section aria-labelledby="h-b"><h2 id="h-b">WOD connus</h2><p class="muted">Choisis-en un pour préremplir la séance. Les charges sont celles prévues pour les hommes, tu peux tout modifier.</p><ul class="bench">${BENCHMARKS.map(b => {
-    const done = db.sessions('wod').filter(s => norm(s.name) === norm(b.name)), best = done.filter(s => s.time && s.done !== false).sort((x, y) => x.time - y.time)[0];
-    return `<li><a href="#/nouveau/wod/${encodeURIComponent(b.name)}"><strong>${b.name}</strong><span>${b.desc}</span>${done.length ? `<em>${best ? `Meilleur temps ${fmtTime(best.time)}` : `Fait ${done.length} fois`}</em>` : ''}</a></li>`;
-  }).join('')}</ul></section>`;
-}
-
 /* ---------- une séance ---------- */
 function sessionPage(id) {
   const s = db.getSession(id);
@@ -213,32 +219,28 @@ function sessionPage(id) {
 const notFound = () => { main.innerHTML = emptyBlock('Page introuvable', 'Cette séance ou cet exercice n’existe pas sur cet appareil.', '<a class="btn" href="#/">Retour à l’accueil</a>'); };
 
 /* ---------- saisie ---------- */
-let ed = null, edNew = true, edSaved = false;
-const blank = type => ({ id: db.newId(), type, date: isoOf(new Date()), name: '', format: type === 'wod' ? 'fortime' : '', done: true, entries: [], ...(type === 'hyrox' ? { division: db.getDivision() } : {}) });
+let ed = null, edMode = 'nouveau', edArg, edSaved = false;
+const edKey = (mode, type, arg) => mode === 'nouveau' ? type : `${mode}-${arg}`;
+const blank = type => ({ id: db.newId(), type, date: isoOf(new Date()), name: '', format: type === 'wod' ? 'fortime' : '', done: true, entries: [] });
 const clone = x => JSON.parse(JSON.stringify(x));
-const hasContent = s => s && (s.entries?.length || s.name || s.note || s.time || s.cap);
 
 function editor(type, mode, arg) {
-  let resumed = false;
-  edNew = mode !== 'modifier';
-  if (mode === 'modifier') { const s = db.getSession(arg); if (!s) return notFound(); ed = clone(s); }
+  const src = mode === 'nouveau' ? null : db.getSession(arg);
+  if (mode !== 'nouveau' && !src) return notFound();
+  edMode = mode; edArg = arg; edSaved = false;
+  const d = db.draft.get(edKey(mode, type, arg)), resumed = !!d;
+  if (d) ed = d;
+  else if (mode === 'modifier') ed = clone(src);
   else if (mode === 'refaire') {
-    const s = db.getSession(arg); if (!s) return notFound();
-    ed = { ...clone(s), id: db.newId(), date: isoOf(new Date()), time: undefined, feel: undefined, note: '', left: '', done: true };
-    delete ed.at; if (s.format === 'amrap') { ed.rounds = undefined; ed.extra = undefined; }
-    if (s.type === 'hyrox') ed.entries.forEach(e => e.sets.forEach(x => { if (x.m || x.r) delete x.s; }));
-  } else {
-    const b = arg && BENCHMARKS.find(b => b.name === arg), d = db.draft.get(type);
-    ed = blank(type);
-    if (b) Object.assign(ed, { name: b.name, format: b.format, cap: b.cap, rounds: b.rounds, entries: clone(b.entries) });
-    else if (hasContent(d)) { ed = d; resumed = true; }
-  }
-  edSaved = false;
+    ed = { ...clone(src), id: db.newId(), date: isoOf(new Date()), time: undefined, feel: undefined, note: '', left: '', done: true };
+    delete ed.at; if (src.format === 'amrap') { ed.rounds = undefined; ed.extra = undefined; }
+    if (src.type === 'hyrox') ed.entries.forEach(e => e.sets.forEach(x => { if (x.m || x.r) delete x.s; }));
+  } else ed = blank(type);
+  db.openPage.set(ed.type, location.hash);
   const t = ed.type;
   main.innerHTML = `
-  <a class="back" href="#/${mode === 'nouveau' ? t : 'seance/' + arg}">${chev('l')}${mode === 'nouveau' ? TYPE[t].name : 'Retour à la séance'}</a>
-  <h1>${mode === 'modifier' ? 'Modifier la séance' : TYPE[t].add}</h1>
-  ${resumed ? `<p class="notice">Ta saisie en cours a été reprise. <button class="link" data-act="reset">Repartir de zéro</button></p>` : ''}
+  <div class="edbar"><a class="back" data-act="leave" href="#/${mode === 'nouveau' ? t : 'seance/' + arg}" aria-label="Retour, ta saisie reste gardée">${chev('l')}<span>${mode === 'nouveau' ? TYPE[t].name : 'Retour à la séance'}</span></a><h1>${mode === 'modifier' ? 'Modifier la séance' : TYPE[t].add}</h1><button class="btn save" form="ed">Enregistrer</button></div>
+  ${resumed ? `<p class="notice">On reprend là où tu en étais. <button class="link" data-act="reset">${mode === 'modifier' ? 'Annuler mes changements' : 'Repartir de zéro'}</button></p>` : ''}
   <form id="ed" class="ed ${t}" autocomplete="off" novalidate>
     <section class="panel fields">
       <label class="f wide"><span>${t === 'autre' ? 'Nom de la séance' : t === 'hyrox' ? 'Nom de l’entraînement' : 'Nom du WOD'} <small>facultatif</small></span><input data-p="name" maxlength="80" value="${esc(ed.name)}" placeholder="${t === 'wod' ? 'Fran, WOD du mardi…' : t === 'hyrox' ? 'Simulation, HYROX Paris…' : 'Jambes, sortie longue…'}"></label>
@@ -246,7 +248,6 @@ function editor(type, mode, arg) {
       <div id="ed-format" class="wide"></div>
     </section>
     <section aria-labelledby="h-ex"><h2 id="h-ex">Exercices</h2>
-      ${t === 'hyrox' ? `<div class="preset"><label class="f"><span>Catégorie</span><select data-p="division">${Object.keys(DIVISIONS).map(d => `<option ${ed.division === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label><div class="btns"><button type="button" class="btn" data-act="hyrox" data-n="8">Course complète</button><button type="button" class="btn" data-act="hyrox" data-n="4">Demi-course</button></div><p class="muted">Un bouton remplit les distances et les charges officielles. Le chrono de chaque étape est facultatif.</p></div>` : ''}
       <ol id="ed-list" class="ed-list"></ol>
       <button type="button" class="btn add-ex" data-act="pick">Ajouter des exercices</button>
     </section>
@@ -262,7 +263,7 @@ function editor(type, mode, arg) {
   $('#ed').addEventListener('submit', saveSession);
 }
 
-const timeInput = (p, v, label) => `<span class="time" role="group" aria-label="${esc(label)}"><input inputmode="numeric" data-p="${p}" data-t="m" maxlength="3" value="${v || v === 0 ? Math.floor(v / 60) : ''}" aria-label="${esc(label)}, minutes" placeholder="0"><b>min</b><input inputmode="numeric" data-p="${p}" data-t="s" maxlength="2" value="${v || v === 0 ? pad(Math.round(v % 60)) : ''}" aria-label="${esc(label)}, secondes" placeholder="00"><b>s</b></span>`;
+const timeInput = (p, v, label, cell) => cell ? timeInput(p, v, label).replace('class="time"', 'class="time cell"').replace(/<b>.*?<\/b>/g, '') : `<span class="time" role="group" aria-label="${esc(label)}"><input inputmode="numeric" data-p="${p}" data-t="m" maxlength="3" value="${v || v === 0 ? Math.floor(v / 60) : ''}" aria-label="${esc(label)}, minutes" placeholder="0"><b>min</b><input inputmode="numeric" data-p="${p}" data-t="s" maxlength="2" value="${v || v === 0 ? pad(Math.round(v % 60)) : ''}" aria-label="${esc(label)}, secondes" placeholder="00"><b>s</b></span>`;
 const numInput = (p, v, label, ph = '') => `<input class="num" inputmode="decimal" data-p="${p}" data-n value="${String(v ?? '').replace('.', ',')}" aria-label="${esc(label)}" placeholder="${ph}">`;
 
 function drawFormat() {
@@ -293,11 +294,14 @@ function drawEntries() {
     for (const x of e.sets) for (const k in x) if (!fs.includes(k)) fs.push(k);
     return `<li class="entry"><div class="entry-head">${thumb(ex)}<div class="row-main"><strong>${esc(ex.name)}</strong><span class="row-sub">${esc(ex.fr)}</span></div>
       <div class="tools"><button type="button" class="icon-btn" data-act="mv" data-i="${i}" data-v="-1" aria-label="Monter ${esc(ex.name)}" ${i ? '' : 'disabled'}>${chev('u')}</button><button type="button" class="icon-btn" data-act="mv" data-i="${i}" data-v="1" aria-label="Descendre ${esc(ex.name)}" ${i < ed.entries.length - 1 ? '' : 'disabled'}>${chev('d')}</button><button type="button" class="icon-btn" data-act="rm" data-i="${i}" aria-label="Retirer ${esc(ex.name)}">${cross}</button></div></div>
-      <div class="sets">${e.sets.map((x, j) => `<div class="set">${e.sets.length > 1 ? `<span class="set-n">Série ${j + 1}</span>` : ''}${fs.map(f => f === 's' ? timeInput(`entries.${i}.sets.${j}.s`, x.s, `${ex.name}, temps`) : `<label class="u">${numInput(`entries.${i}.sets.${j}.${f}`, x[f], `${ex.name}, ${UNIT[f]}`)}<b>${UNIT[f]}</b></label>`).join('')}${e.sets.length > 1 ? `<button type="button" class="icon-btn" data-act="rmset" data-i="${i}" data-j="${j}" aria-label="Retirer la série ${j + 1}">${cross}</button>` : ''}</div>`).join('')}
-      <button type="button" class="link" data-act="addset" data-i="${i}">Ajouter une série</button></div></li>`;
+      <div class="sets${e.sets.length > 1 ? '' : ' solo'}" style="--f:${fs.length + (fs.includes('s') ? 1 : 0)}">
+      <div class="set set-h" aria-hidden="true"><span class="n"></span>${fs.map(f => f === 's' ? '<span>min</span><span>s</span>' : `<span>${UNIT[f]}</span>`).join('')}</div>
+      ${e.sets.map((x, j) => `<div class="set"><span class="n" aria-label="Série ${j + 1}">${j + 1}</span>${fs.map(f => f === 's' ? timeInput(`entries.${i}.sets.${j}.s`, x.s, `${ex.name}, temps`, true) : numInput(`entries.${i}.sets.${j}.${f}`, x[f], `${ex.name}, ${UNIT[f]}`)).join('')}<button type="button" class="icon-btn x" data-act="rmset" data-i="${i}" data-j="${j}" aria-label="Retirer la série ${j + 1}">${minus}</button></div>`).join('')}
+      <button type="button" class="link add-set" data-act="addset" data-i="${i}">Ajouter une série</button></div></li>`;
   }).join('');
   drawSum();
 }
+const minus = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>';
 const cross = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
 function onEdit(ev) {
@@ -314,10 +318,9 @@ function onEdit(ev) {
   else o[last] = el.value;
   if (p === 'format' && ed.type === 'wod') { drawFormat(); drawResult(); $(`input[value="${ed.format}"]`, $('#ed-format'))?.focus(); }
   if (p === 'done') $(`input[name=done][value="${el.value}"]`)?.focus();
-  if (p === 'division') db.setDivision(ed.division);
   keepDraft();
 }
-const keepDraft = () => { if (edNew && ed && !edSaved) db.draft.set(ed.type, ed); };
+const keepDraft = () => { if (ed && !edSaved) { db.draft.set(edKey(edMode, ed.type, edArg), ed, edMode, edArg); markDrafts(); } };
 
 function saveSession(ev) {
   ev.preventDefault();
@@ -330,9 +333,9 @@ function saveSession(ev) {
   s.entries.forEach(e => { const f = e.sets.filter(x => Object.values(x).some(v => v || v === 0)); e.sets = f.length ? f : [{}]; });
   if (s.done === false && s.type !== 'autre') delete s.time; else delete s.left;
   if (!db.putSession(s)) { err.textContent = 'Impossible d’enregistrer : le stockage de ce navigateur est plein ou bloqué (navigation privée ?).'; return; }
-  edSaved = true; if (edNew) db.draft.clear(s.type);
+  edSaved = true; db.draft.clear(edKey(edMode, s.type, edArg)); db.openPage.clear(s.type); markDrafts();
   navigator.storage?.persist?.();
-  const pr = edNew ? db.records().filter(r => r.id === s.id && before.has(r.ex) && r.k > before.get(r.ex)) : [];
+  const pr = edMode !== 'modifier' ? db.records().filter(r => r.id === s.id && before.has(r.ex) && r.k > before.get(r.ex)) : [];
   toast(pr.length ? `Séance enregistrée. Nouveau record : ${db.getEx(pr[0].ex).name} à ${nf.format(pr[0].k)} kg` : 'Séance enregistrée.');
   location.replace('#/seance/' + s.id);
 }
@@ -363,7 +366,8 @@ function drawPicker() {
   if (!pk.q && !pk.fam) {
     const freq = new Map(); db.sessions().slice(0, 40).forEach(s => s.entries.forEach(e => freq.set(e.ex, (freq.get(e.ex) || 0) + 1)));
     const fav = [...freq].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => db.getEx(id));
-    if (fav.length) { head = `<h3>Tes habituels</h3><ul>${fav.map(pkRow).join('')}</ul><h3>Tous les exercices</h3>`; }
+    if (ed.type === 'hyrox') head = `<h3>Course et stations HYROX</h3><ul>${['run', ...Object.keys(STATIONS)].map(id => pkRow(db.getEx(id))).join('')}</ul><h3>Tous les exercices</h3>`;
+    else if (fav.length) { head = `<h3>Tes habituels</h3><ul>${fav.map(pkRow).join('')}</ul><h3>Tous les exercices</h3>`; }
   }
   const q = pk.q.trim(), exact = list.some(e => norm(e.name) === norm(q));
   $('#pk-list').innerHTML = head + `<ul>${list.map(pkRow).join('')}</ul>` + (q.length > 1 && !exact ? `<div class="pk-new">${list.length ? '' : '<p>Aucun exercice trouvé.</p>'}<button type="button" class="btn" data-act="pk-new">Créer « ${esc(q)} »</button></div>` : '');
@@ -450,9 +454,10 @@ function backupPage() {
 /* ---------- actions ---------- */
 const ACT = {
   month: b => { monthShift = Math.min(0, monthShift + Number(b.dataset.v)); home(); $(`[data-act=month][data-v="${b.dataset.v}"]:not(:disabled)`)?.focus(); },
-  del: b => { const s = db.getSession(b.dataset.id); ask('Supprimer cette séance ?', `« ${nameOf(s)} » du ${fmtDate(s.date)} sera effacée définitivement.`, 'Supprimer', () => { db.removeSession(s.id); toast('Séance supprimée.'); location.replace('#/' + s.type); }); },
-  reset: () => { db.draft.clear(ed.type); editor(ed.type, 'nouveau'); },
-  hyrox: b => { const go = () => { ed.entries = hyroxEntries(ed.division, Number(b.dataset.n)); if (!ed.name) { ed.name = b.dataset.n === '8' ? 'Course complète' : 'Demi-course'; $('[data-p=name]').value = ed.name; } drawEntries(); keepDraft(); }; ed.entries.length ? ask('Remplacer les exercices ?', 'Les exercices déjà saisis seront remplacés par ceux de la course.', 'Remplacer', go) : go(); },
+  del: b => { const s = db.getSession(b.dataset.id); ask('Supprimer cette séance ?', `« ${nameOf(s)} » du ${fmtDate(s.date)} sera effacée définitivement.`, 'Supprimer', () => { db.removeSession(s.id); db.draft.clear('modifier-' + s.id); db.draft.clear('refaire-' + s.id); toast('Séance supprimée.'); location.replace('#/' + s.type); }); },
+  reset: () => { db.draft.clear(edKey(edMode, ed.type, edArg)); markDrafts(); editor(ed.type, edMode, edArg); scrollTo(0, 0); },
+  leave: () => db.openPage.clear(ed.type),
+  drop: b => ask('Effacer cette saisie ?', 'Ce que tu as commencé à noter sera perdu.', 'Effacer', () => { db.draft.clear(b.dataset.k); markDrafts(); route(); }),
   sum: () => { ed.time = ed.entries.reduce((a, e) => a + e.sets.reduce((c, x) => c + (x.s || 0), 0), 0); drawResult(); keepDraft(); },
   pick: openPicker,
   mv: b => { const i = +b.dataset.i, j = i + +b.dataset.v;[ed.entries[i], ed.entries[j]] = [ed.entries[j], ed.entries[i]]; drawEntries(); keepDraft(); $(`[data-act=mv][data-i="${j}"][data-v="${b.dataset.v}"]:not(:disabled)`)?.focus(); },
@@ -485,15 +490,25 @@ for (const [on, off] of [['pointerover', 'pointerout'], ['focusin', 'focusout']]
 addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
 
 /* ---------- navigation ---------- */
+const pos = new Map(); let here = '', herePage = '';
+// Le navigateur remonte la page avant de prévenir du changement : on fige la position dès le clic
+let frozen = 0;
+addEventListener('scroll', () => { if (Date.now() > frozen) pos.set(here, scrollY); }, { passive: true });
+document.addEventListener('click', e => { if (e.target.closest('a[href^="#/"]')) { pos.set(here, scrollY); frozen = Date.now() + 300; } }, true);
 function route(first) {
-  const [p = '', a, b] = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  const hash = location.hash || '#/';
+  const [p = '', a, b] = hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
   if (picker.open) picker.close(); if (confirmBox.open) confirmBox.close();
   tip.hidden = true;
-  if (location.hash === '#main') return main.focus();
+  if (hash === '#main') return main.focus();
+  const back = pos.get(hash) || 0, from = herePage;
+  here = hash; herePage = p;
+  const editing = ['nouveau', 'modifier', 'refaire'].includes(p);
+  document.body.classList.toggle('editing', editing);
   let nav = p || 'accueil';
   if (!p) { home(); }
   else if (TYPE[p]) category(p);
-  else if (p === 'nouveau' && TYPE[a]) { editor(a, p, b); nav = a; }
+  else if (p === 'nouveau' && TYPE[a]) { editor(a, p); nav = a; }
   else if (p === 'modifier' || p === 'refaire') { editor(null, p, a); nav = db.getSession(a)?.type; }
   else if (p === 'seance') { sessionPage(a); nav = db.getSession(a)?.type; }
   else if (p === 'exercices') library();
@@ -502,8 +517,17 @@ function route(first) {
   else notFound();
   document.querySelectorAll('[data-nav]').forEach(l => l.dataset.nav === nav ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'));
   const h = $('h1', main); document.title = (p && h ? h.textContent + ', ' : '') + 'La Barre';
-  scrollTo(0, 0); if (first !== true) main.focus({ preventScroll: true });
+  markDrafts();
+  scrollTo(0, editing || (['seance', 'exercice'].includes(from) && !['seance', 'exercice'].includes(p)) ? back : 0); if (first !== true) main.focus({ preventScroll: true });
 }
+// Revenir dans une section où une saisie est en cours rouvre cette saisie
+document.querySelector('.top').addEventListener('click', ev => {
+  const a = ev.target.closest('[data-nav]'); if (!a) return;
+  const t = a.dataset.nav, inside = a.hasAttribute('aria-current');
+  if (inside) { if (TYPE[t]) db.openPage.clear(t); if (a.hash === location.hash) scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const h = TYPE[t] && db.openPage.get(t);
+  if (h && db.draft.list().some(d => draftHash(d) === h)) { ev.preventDefault(); location.hash = h; }
+});
 addEventListener('hashchange', route);
 route(true);
 
